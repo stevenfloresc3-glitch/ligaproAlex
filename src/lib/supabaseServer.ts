@@ -1,3 +1,5 @@
+import { SUPABASE_PROJECT_URL } from './supabaseConfig';
+
 export interface SupabaseConfig {
   url: string;
   anonKey: string;
@@ -13,11 +15,10 @@ export class SupabaseRequestError extends Error {
 
 export function getSupabaseConfig(): SupabaseConfig | null {
   const env = (globalThis as typeof globalThis & { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {};
-  const url = (env.SUPABASE_URL || env.VITE_SUPABASE_URL || '').replace(/\/$/, '');
   const anonKey = env.SUPABASE_PUBLISHABLE_KEY || env.SUPABASE_ANON_KEY
     || env.VITE_SUPABASE_PUBLISHABLE_KEY || env.VITE_SUPABASE_ANON_KEY || '';
   const serviceKey = env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY || '';
-  return url && anonKey && serviceKey ? { url, anonKey, serviceKey } : null;
+  return anonKey && serviceKey ? { url: SUPABASE_PROJECT_URL, anonKey, serviceKey } : null;
 }
 
 export async function supabaseAdminRequest<T>(config: SupabaseConfig, path: string, init: RequestInit = {}): Promise<T> {

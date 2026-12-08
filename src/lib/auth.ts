@@ -1,4 +1,6 @@
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL?.replace(/\/$/, '') ?? '';
+import { SUPABASE_PROJECT_URL } from './supabaseConfig';
+
+const supabaseUrl = SUPABASE_PROJECT_URL;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY || '';
 const storageKey = 'ligapro-supabase-auth-v1';
 
@@ -15,7 +17,7 @@ export interface SupabaseSession {
   user: SupabaseUser;
 }
 
-export const authConfigured = Boolean(supabaseUrl && supabaseAnonKey);
+export const authConfigured = Boolean(supabaseAnonKey);
 
 function readSession(): SupabaseSession | null {
   try {
@@ -47,7 +49,7 @@ function sessionFromResponse(value: Record<string, unknown>): SupabaseSession | 
 }
 
 async function authRequest(path: string, body?: Record<string, unknown>, accessToken?: string) {
-  if (!authConfigured) throw new Error('Falta configurar VITE_SUPABASE_URL y VITE_SUPABASE_PUBLISHABLE_KEY en Netlify.');
+  if (!authConfigured) throw new Error('Falta configurar VITE_SUPABASE_PUBLISHABLE_KEY en Netlify.');
   const response = await fetch(`${supabaseUrl}/auth/v1/${path}`, {
     method: body ? 'POST' : 'GET',
     headers: {
@@ -129,4 +131,3 @@ export async function signOutSupabase() {
     saveSession(null);
   }
 }
-

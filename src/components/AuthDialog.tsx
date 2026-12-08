@@ -72,7 +72,7 @@ export const AuthDialog: React.FC<AuthDialogProps> = ({ required = false, onClos
     setError(null);
     setNotice(null);
     if (!authConfigured) {
-      setError('Faltan VITE_SUPABASE_URL o VITE_SUPABASE_PUBLISHABLE_KEY en la configuración de Netlify.');
+      setError('Falta VITE_SUPABASE_PUBLISHABLE_KEY en la configuración de Netlify.');
       return;
     }
     if (mode === 'signup' && password !== confirmPassword) {
@@ -229,4 +229,3 @@ export const AuthDialog: React.FC<AuthDialogProps> = ({ required = false, onClos
     </main>
   );
 };
-

@@ -1,4 +1,3 @@
 # Supabase authentication diagnostics
 
-Assumption for this repair: account registration remains handled by Supabase Auth from the browser, and public match data remains served by the Netlify function. This change only exposes the Supabase HTTP status/error code in the interface and classifies server-side connection failures. It does not change database schema, roles, permissions, or stored credentials. Logs must never include request bodies, email addresses, passwords, API keys, or bearer tokens.
-
+Assumption for this repair: this LigaPro deployment uses the Supabase project `iunmsjvjmzcqhttnhejw`. Its public project URL is fixed in `src/lib/supabaseConfig.ts` so stale or mis-scoped Netlify URL variables cannot redirect Auth and data requests. Account registration remains handled by Supabase Auth from the browser, and public match data remains served by the Netlify function. The diagnostic changes do not alter database schema, roles, permissions, or stored credentials. Logs must never include request bodies, email addresses, passwords, API keys, or bearer tokens.

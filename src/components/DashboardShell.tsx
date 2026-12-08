@@ -227,7 +227,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
                 ? 'Conexión de lectura activa con Supabase. Las áreas de administración requieren autenticación real.'
                 : dataUnavailableMessage
                   ? `Vista DEMO porque falló la carga de Supabase: ${dataUnavailableMessage}`
-                  : `Conectando con Supabase…${authConfigured ? '' : ' Añade VITE_SUPABASE_URL y VITE_SUPABASE_PUBLISHABLE_KEY para habilitar el registro e inicio de sesión.'}`}
+                  : `Conectando con Supabase…${authConfigured ? '' : ' Añade VITE_SUPABASE_PUBLISHABLE_KEY para habilitar el registro e inicio de sesión.'}`}
             </p>
           </div>
           {children}
