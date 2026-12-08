@@ -221,13 +221,13 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
         {/* Área de contenido principal */}
         <main className="mx-auto max-w-7xl px-4 py-6 pb-24 sm:px-6 lg:px-8 lg:py-8 lg:pb-12">
           <div className="mb-5 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-            <span className="mt-0.5 shrink-0 font-bold" aria-hidden="true">{dataIsLive ? 'NEON' : 'DEMO'}</span>
+            <span className="mt-0.5 shrink-0 font-bold" aria-hidden="true">{dataIsLive ? 'SUPABASE' : 'DEMO'}</span>
             <p>
               {dataIsLive
-                ? 'Conexión de lectura activa con Neon. Las áreas de administración requieren autenticación real.'
+                ? 'Conexión de lectura activa con Supabase. Las áreas de administración requieren autenticación real.'
                 : dataUnavailableMessage
-                  ? `Vista DEMO porque falló la carga de Neon: ${dataUnavailableMessage}`
-                  : `Conectando con Neon…${authConfigured ? '' : ' Añade VITE_NEON_AUTH_URL para habilitar el registro e inicio de sesión.'}`}
+                  ? `Vista DEMO porque falló la carga de Supabase: ${dataUnavailableMessage}`
+                  : `Conectando con Supabase…${authConfigured ? '' : ' Añade VITE_SUPABASE_URL y VITE_SUPABASE_PUBLISHABLE_KEY para habilitar el registro e inicio de sesión.'}`}
             </p>
           </div>
           {children}

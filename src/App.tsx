@@ -9,11 +9,11 @@ import { ClubsView, StatsView } from './components/ClubsStatsView';
 import { DashboardShell } from './components/DashboardShell';
 import { FixtureView } from './components/FixtureView';
 import { OverviewView } from './components/OverviewView';
-import { NeonAuthDialog, NeonUser } from './components/NeonAuthDialog';
+import { AuthDialog, type AuthUser } from './components/AuthDialog';
 import { ProfileView } from './components/ProfileView';
 import { PronosticosView } from './components/PronosticosView';
 import { StandingsView } from './components/StandingsView';
-import { authClient, getNeonAuthToken } from './lib/auth';
+import { authConfigured, getSupabaseAuthToken, getSupabaseSession, signOutSupabase } from './lib/auth';
 import { DEFAULT_PROFILE_SETTINGS, UserProfileSettings } from './types/profile';
 import {
   INITIAL_CLUBS,
@@ -24,8 +24,7 @@ import {
 import { AuthSession, Match, NavSection, UserRole } from './types/tournament';
 
 export default function App() {
-  const authConfigured = Boolean(authClient);
-  const [authUser, setAuthUser] = useState<NeonUser | null>(null);
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
   const [userRole, setUserRole] = useState<UserRole>('publico');
   const [profileSettings, setProfileSettings] = useState<UserProfileSettings>(DEFAULT_PROFILE_SETTINGS);
@@ -56,8 +55,8 @@ export default function App() {
   const playerStats = isLiveData ? [] : PLAYER_STATS;
   const matchesPlayed = clubs.reduce((total, club) => total + club.pj, 0) / 2;
   const playerStatsEmptyMessage = matchesPlayed === 0
-    ? 'Aún no hay partidos jugados ni goles oficiales registrados en esta temporada.'
-    : 'Neon está conectado, pero las estadísticas individuales todavía no están enlazadas a esta pantalla.';
+      ? 'Aún no hay partidos jugados ni goles oficiales registrados en esta temporada.'
+    : 'Supabase está conectado, pero las estadísticas individuales todavía no están enlazadas a esta pantalla.';
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', isDarkMode);
@@ -67,16 +66,16 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    if (!authClient) {
+    if (!authConfigured) {
       setCheckingSession(false);
       return () => { active = false; };
     }
 
-    authClient.getSession()
-      .then((result) => {
-        const user = result.data?.user;
-        if (active && user) {
-          setAuthUser({ id: user.id, email: user.email, name: user.name });
+    getSupabaseSession()
+      .then((session) => {
+        if (active && session) {
+          const metadataName = session.user.user_metadata?.display_name;
+          setAuthUser({ id: session.user.id, email: session.user.email, name: typeof metadataName === 'string' ? metadataName : session.user.email.split('@')[0] });
         }
       })
       .catch(() => undefined)
@@ -93,10 +92,9 @@ export default function App() {
 
     const loadRole = async () => {
       try {
-        if (!authClient) return;
-        const token = await getNeonAuthToken();
+        const token = await getSupabaseAuthToken();
         if (!token) {
-          if (active) setProfileApiError('No se pudo comprobar la sesión con Neon Auth. Cierra sesión e inicia otra vez.');
+          if (active) setProfileApiError('No se pudo comprobar tu sesión con Supabase Auth. Cierra sesión e inicia otra vez.');
           return;
         }
         const response = await fetch('/api/profile', {
@@ -104,7 +102,7 @@ export default function App() {
         });
         const payload = await response.json() as { error?: string; errorCode?: string; role?: UserRole; profile?: UserProfileSettings };
         if (!response.ok || !payload.profile) {
-          if (active) setProfileApiError(`${payload.error || 'No se pudo conectar el perfil con Neon. Revisa la configuración de la función /api/profile.'}${payload.errorCode ? ` (${payload.errorCode})` : ''}`);
+          if (active) setProfileApiError(payload.error || 'No se pudo conectar el perfil con Supabase. Revisa la configuración de la función /api/profile.');
           return;
         }
         if (active && payload.role && payload.role in roleLabels) {
@@ -137,7 +135,7 @@ export default function App() {
         };
         if (!response.ok) {
           const code = payload.errorCode ? ` (${payload.errorCode})` : '';
-          throw new Error(`${payload.error || 'Neon API no disponible'}${code}`);
+          throw new Error(`${payload.error || 'Supabase API no disponible'}${code}`);
         }
         return payload;
       })
@@ -178,20 +176,19 @@ export default function App() {
         setIsLiveData(true);
       })
       .catch((cause: unknown) => {
-        if (active) setDataLoadError(cause instanceof Error ? cause.message : 'Neon no pudo cargar los datos.');
+        if (active) setDataLoadError(cause instanceof Error ? cause.message : 'Supabase no pudo cargar los datos.');
       });
     return () => { active = false; };
   }, [authUser]);
 
   const handleSignOut = async () => {
-    if (!authClient) return;
     try {
-      await authClient.signOut();
+      await signOutSupabase();
       setAuthUser(null);
       setUserRole('publico');
       setProfileSettings(DEFAULT_PROFILE_SETTINGS);
     } catch {
-      // Keep the session indicator if Neon could not complete sign-out.
+      // Keep the session indicator if Supabase could not complete sign-out.
     }
   };
 
@@ -210,7 +207,7 @@ export default function App() {
   };
 
   const handleSaveProfile = async (profile: UserProfileSettings) => {
-    const token = await getNeonAuthToken();
+    const token = await getSupabaseAuthToken();
     if (!token) throw new Error('Tu sesión venció. Cierra sesión e ingresa otra vez.');
     const response = await fetch('/api/profile', {
       method: 'POST',
@@ -225,13 +222,13 @@ export default function App() {
     });
     const payload = await response.json() as { error?: string; errorCode?: string; profile?: UserProfileSettings; role?: UserRole };
     if (!response.ok || !payload.profile) {
-      throw new Error(`${payload.error || 'No se pudo guardar el perfil. Revisa la conexión con Neon.'}${payload.errorCode ? ` (${payload.errorCode})` : ''}`);
+      throw new Error(payload.error || 'No se pudo guardar el perfil. Revisa la conexión con Supabase.');
     }
     setProfileSettings(payload.profile);
     if (payload.role && payload.role in roleLabels) setUserRole(payload.role);
   };
 
-  const handleAuthenticated = async (user: NeonUser, favoriteClubId?: string) => {
+  const handleAuthenticated = async (user: AuthUser, favoriteClubId?: string) => {
     if (favoriteClubId) {
       try {
         await handleSaveProfile({
@@ -251,7 +248,7 @@ export default function App() {
   }
 
   if (!authUser) {
-    return <NeonAuthDialog required onClose={() => undefined} onAuthenticated={handleAuthenticated} />;
+    return <AuthDialog required onClose={() => undefined} onAuthenticated={handleAuthenticated} />;
   }
 
   return (

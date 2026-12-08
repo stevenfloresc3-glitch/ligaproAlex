@@ -90,7 +90,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, session, clubs, 
           <div className="flex items-center gap-3">
             <div className="rounded-xl bg-blue-50 p-2.5 text-[#1E3A8A]"><UserRoundCog className="h-5 w-5" /></div>
             <div><h2 className="font-display text-lg font-bold text-[#0F172A]">Datos y preferencias</h2>
-            <p className="mt-1 text-sm text-slate-600">Estos cambios se guardan en tu perfil de Neon.</p></div>
+            <p className="mt-1 text-sm text-slate-600">Estos cambios se guardan en tu perfil de Supabase.</p></div>
           </div>
         </div>
         <form onSubmit={handleSave} className="mt-5 space-y-5">
@@ -139,9 +139,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, session, clubs, 
             <p className="mt-2 text-xs text-slate-500">Puedes cambiar tu avatar cuando quieras.</p>
           </fieldset>
 
-          {!canSaveProfile && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">{profileUnavailableMessage || 'Comprobando la conexión del perfil con Neon…'}</p>}
+          {!canSaveProfile && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">{profileUnavailableMessage || 'Comprobando la conexión del perfil con Supabase…'}</p>}
           {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
-          {saved && <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Perfil guardado en Neon.</p>}
+          {saved && <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Perfil guardado en Supabase.</p>}
           <button type="submit" disabled={saving || !canSaveProfile} className="min-h-11 rounded-lg bg-[#1E3A8A] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#172E6E] disabled:cursor-not-allowed disabled:opacity-60">
             {saving ? 'Guardando…' : 'Guardar cambios'}
           </button>

@@ -334,7 +334,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               <p className="mt-4 rounded-lg bg-slate-50 px-3 py-4 text-sm text-slate-600">
                 {totalMatchesPlayed === 0
                   ? 'Aún no hay partidos jugados ni goles oficiales registrados en esta temporada.'
-                  : 'Las estadísticas individuales todavía no están disponibles desde Neon.'}
+                  : 'Las estadísticas individuales todavía no están disponibles desde Supabase.'}
               </p>
             ) : <ul className="mt-3 divide-y divide-slate-100">
               {topScorers.map((player, index) => {

@@ -170,7 +170,7 @@ export const FixtureView: React.FC<FixtureViewProps> = ({
         <div className="rounded-2xl border border-[#E2E8F0] bg-white p-10 text-center">
           <p className="text-sm font-medium text-slate-700">
             {activeMatchday === null
-              ? 'No hay partidos cargados. Revisa la conexión y los datos de Neon.'
+              ? 'No hay partidos cargados. Revisa la conexión y los datos de Supabase.'
               : activeMatchday === 0
                 ? 'No hay encuentros con el filtro seleccionado que tengan fecha por asignar.'
                 : `No hay encuentros con el filtro seleccionado en la Fecha ${activeMatchday}.`}

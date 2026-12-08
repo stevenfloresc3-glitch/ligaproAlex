@@ -1,56 +1,40 @@
-import { neon } from '@neondatabase/serverless';
-import type { NeonQueryFunction } from '@neondatabase/serverless';
-import { createRemoteJWKSet, jwtVerify } from 'jose';
-import { PROFILE_AVATARS, ProfileAvatarId } from '../../src/types/profile';
+import { PROFILE_AVATARS, type ProfileAvatarId } from '../../src/types/profile';
 import type { UserRole } from '../../src/types/tournament';
+import { getSupabaseConfig, postgrestPath, supabaseAdminRequest, SupabaseRequestError } from '../../src/lib/supabaseServer';
 
-const DEFAULT_AUTH_BASE_URL = 'https://ep-purple-shape-bemthc5c.neonauth.c-9.us-east-2.aws.neon.tech/neondb/auth';
 const allowedRoles = new Set<UserRole>(['publico', 'delegado', 'comisario', 'admin']);
 const allowedAvatarIds = new Set<ProfileAvatarId>(PROFILE_AVATARS.map((avatar) => avatar.id));
-let remoteJwks: ReturnType<typeof createRemoteJWKSet> | undefined;
 
-function getJwks() {
-  if (remoteJwks) return remoteJwks;
-  const baseUrl = (process.env.NEON_AUTH_BASE_URL || DEFAULT_AUTH_BASE_URL).replace(/\/$/, '');
-  const jwksUrl = process.env.NEON_AUTH_JWKS_URL || `${baseUrl}/.well-known/jwks.json`;
-  remoteJwks = createRemoteJWKSet(new URL(jwksUrl));
-  return remoteJwks;
-}
-
-async function authenticate(request: Request) {
-  const authorization = request.headers.get('authorization');
-  const token = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
+async function authenticate(request: Request, config: NonNullable<ReturnType<typeof getSupabaseConfig>>) {
+  const token = request.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1];
   if (!token) return null;
-
-  const authBaseUrl = process.env.NEON_AUTH_BASE_URL || DEFAULT_AUTH_BASE_URL;
-  const { payload } = await jwtVerify(token, getJwks(), {
-    issuer: new URL(authBaseUrl).origin,
-    algorithms: ['EdDSA'],
+  const response = await fetch(`${config.url}/auth/v1/user`, {
+    headers: { apikey: config.anonKey, Authorization: `Bearer ${token}` },
   });
-  return typeof payload.sub === 'string' && payload.sub.length > 0 ? payload.sub : null;
+  if (!response.ok) return null;
+  const user = await response.json() as { id?: unknown };
+  return typeof user.id === 'string' && user.id.length > 0 ? user.id : null;
 }
 
-async function getProfile(sql: NeonQueryFunction<false, false>, userId: string) {
-  const rows = await sql`
-    SELECT
-      COALESCE(roles.role, 'publico') AS role,
-      profiles.display_name AS "displayName",
-      COALESCE(profiles.avatar_id, 'ball') AS "avatarId",
-      profiles.favorite_club_id::text AS "favoriteClubId"
-    FROM (SELECT ${userId}::text AS user_id) AS current_user
-    LEFT JOIN public.app_user_roles AS roles ON roles.user_id::text = current_user.user_id
-    LEFT JOIN public.app_user_profiles AS profiles ON profiles.user_id::text = current_user.user_id
-  `;
-  const row = rows[0];
-  const role = row?.role;
+async function getProfile(config: NonNullable<ReturnType<typeof getSupabaseConfig>>, userId: string) {
+  const [roles, profiles] = await Promise.all([
+    supabaseAdminRequest<Array<{ role?: unknown }>>(config, postgrestPath('app_user_roles', {
+      select: 'role', user_id: `eq.${userId}`, limit: '1',
+    })),
+    supabaseAdminRequest<Array<{ display_name?: unknown; avatar_id?: unknown; favorite_club_id?: unknown }>>(config, postgrestPath('app_user_profiles', {
+      select: 'display_name,avatar_id,favorite_club_id', user_id: `eq.${userId}`, limit: '1',
+    })),
+  ]);
+  const row = profiles[0];
+  const role = roles[0]?.role;
   return {
     role: typeof role === 'string' && allowedRoles.has(role as UserRole) ? role as UserRole : 'publico',
     profile: {
-      displayName: typeof row?.displayName === 'string' ? row.displayName : '',
-      avatarId: typeof row?.avatarId === 'string' && allowedAvatarIds.has(row.avatarId as ProfileAvatarId)
-        ? row.avatarId as ProfileAvatarId
+      displayName: typeof row?.display_name === 'string' ? row.display_name : '',
+      avatarId: typeof row?.avatar_id === 'string' && allowedAvatarIds.has(row.avatar_id as ProfileAvatarId)
+        ? row.avatar_id as ProfileAvatarId
         : 'ball',
-      favoriteClubId: typeof row?.favoriteClubId === 'string' ? row.favoriteClubId : '',
+      favoriteClubId: typeof row?.favorite_club_id === 'string' ? row.favorite_club_id : '',
     },
   };
 }
@@ -60,32 +44,25 @@ export default async function handler(request: Request) {
     return Response.json({ error: 'Método no permitido' }, { status: 405 });
   }
 
-  const connectionString = process.env.DATABASE_URL;
-  if (!connectionString) {
-    return Response.json({ error: 'DATABASE_URL no está configurada' }, { status: 503 });
+  const config = getSupabaseConfig();
+  if (!config) {
+    return Response.json({ error: 'Faltan las claves de Supabase en la configuración de Netlify.' }, { status: 503 });
   }
 
   let userId: string | null;
   try {
-    userId = await authenticate(request);
+    userId = await authenticate(request, config);
   } catch {
-    return Response.json(
-      { error: 'Neon Auth no pudo validar la sesión. Cierra sesión e inicia otra vez.' },
-      { status: 401, headers: { 'Cache-Control': 'no-store' } },
-    );
+    userId = null;
   }
   if (!userId) {
-    return Response.json({ error: 'Sesión no válida. Cierra sesión e inicia otra vez.' }, { status: 401 });
+    return Response.json({ error: 'La sesión de Supabase no es válida. Inicia sesión de nuevo.' }, { status: 401, headers: { 'Cache-Control': 'no-store' } });
   }
 
   try {
-    const sql = neon(connectionString);
-
     if (request.method === 'POST') {
       let body: unknown;
-      try {
-        body = await request.json();
-      } catch {
+      try { body = await request.json(); } catch {
         return Response.json({ error: 'El perfil enviado no es válido' }, { status: 400 });
       }
       if (typeof body !== 'object' || body === null) {
@@ -96,57 +73,33 @@ export default async function handler(request: Request) {
       const displayName = typeof input.displayName === 'string' ? input.displayName.trim() : '';
       const avatarId = input.avatarId;
       const favoriteClubId = input.favoriteClubId;
-      if (displayName.length > 60) {
-        return Response.json({ error: 'El nombre debe tener 60 caracteres o menos' }, { status: 400 });
-      }
+      if (displayName.length > 60) return Response.json({ error: 'El nombre debe tener 60 caracteres o menos' }, { status: 400 });
       if (typeof avatarId !== 'string' || !allowedAvatarIds.has(avatarId as ProfileAvatarId)) {
         return Response.json({ error: 'Selecciona un avatar válido' }, { status: 400 });
       }
       const isUuid = typeof favoriteClubId === 'string'
         && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(favoriteClubId);
-      if (favoriteClubId !== null && !isUuid) {
-        return Response.json({ error: 'Selecciona un equipo válido' }, { status: 400 });
-      }
+      if (favoriteClubId !== null && !isUuid) return Response.json({ error: 'Selecciona un equipo válido' }, { status: 400 });
 
-      await sql`
-        INSERT INTO public.app_user_profiles (user_id, display_name, avatar_id, favorite_club_id)
-        VALUES (${userId}, ${displayName || null}, ${avatarId}, ${favoriteClubId})
-        ON CONFLICT (user_id) DO UPDATE SET
-          display_name = EXCLUDED.display_name,
-          avatar_id = EXCLUDED.avatar_id,
-          favorite_club_id = EXCLUDED.favorite_club_id,
-          updated_at = NOW()
-      `;
+      await supabaseAdminRequest<unknown>(config, postgrestPath('app_user_profiles', { on_conflict: 'user_id' }), {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: JSON.stringify({
+          user_id: userId,
+          display_name: displayName || null,
+          avatar_id: avatarId,
+          favorite_club_id: favoriteClubId,
+          updated_at: new Date().toISOString(),
+        }),
+      });
     }
 
-    const profile = await getProfile(sql, userId);
-
-    return Response.json(profile, {
-      headers: { 'Cache-Control': 'no-store' },
-    });
+    return Response.json(await getProfile(config, userId), { headers: { 'Cache-Control': 'no-store' } });
   } catch (cause) {
-    const dbError = typeof cause === 'object' && cause !== null
-      ? cause as { code?: unknown; message?: unknown; cause?: unknown }
-      : null;
-    const nestedError = typeof dbError?.cause === 'object' && dbError.cause !== null
-      ? dbError.cause as { code?: unknown; message?: unknown }
-      : null;
-    const sqlState = typeof dbError?.code === 'string'
-      ? dbError.code
-      : typeof nestedError?.code === 'string' ? nestedError.code : '';
-    const errorDetail = typeof dbError?.message === 'string'
-      ? dbError.message
-      : typeof nestedError?.message === 'string' ? nestedError.message : String(cause);
-    console.error(`LigaPro profile query failed: ${sqlState || 'UNKNOWN'} - ${errorDetail.slice(0, 300)}`);
-    const errorMessage = sqlState === '28P01'
-      ? 'Neon rechazó las credenciales de DATABASE_URL. Actualiza esa variable en Netlify con la conexión vigente de la rama production.'
-      : sqlState === '42P01'
-        ? 'Falta una tabla de perfil o roles en la rama de Neon conectada. Ejecuta las migraciones 001 y 002 en production.'
-        : sqlState === '42883' || sqlState === '42804'
-          ? 'Las columnas de roles o perfiles tienen tipos distintos a los esperados. Revisa la migración 002 en Neon.'
-          : 'No se pudo consultar el perfil en Neon. Revisa DATABASE_URL y que las tablas de perfil y roles existan en la rama production.';
+    const error = cause instanceof SupabaseRequestError ? cause : null;
+    console.error(`LigaPro Supabase profile query failed: ${error?.code ?? error?.status ?? 'UNKNOWN'}`);
     return Response.json(
-      { error: errorMessage, errorCode: sqlState || 'UNKNOWN' },
+      { error: 'No se pudo consultar o guardar el perfil en Supabase.' },
       { status: 503, headers: { 'Cache-Control': 'no-store' } },
     );
   }
