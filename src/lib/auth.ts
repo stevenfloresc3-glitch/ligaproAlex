@@ -59,8 +59,12 @@ async function authRequest(path: string, body?: Record<string, unknown>, accessT
   });
   const payload = await response.json().catch(() => ({})) as Record<string, unknown>;
   if (!response.ok) {
-    const message = typeof payload.msg === 'string' ? payload.msg : typeof payload.message === 'string' ? payload.message : typeof payload.error_description === 'string' ? payload.error_description : '';
-    throw new Error(message || 'Supabase Auth no pudo completar la solicitud.');
+    const message = [payload.msg, payload.message, payload.error_description, payload.error]
+      .find((value): value is string => typeof value === 'string' && value.trim().length > 0);
+    const code = [payload.code, payload.error_code]
+      .find((value): value is string => typeof value === 'string' && value.trim().length > 0);
+    const reason = message || (code ? `código ${code}` : `HTTP ${response.status}`);
+    throw new Error(`Supabase Auth: ${reason} (HTTP ${response.status}).`);
   }
   return payload;
 }
@@ -125,3 +129,4 @@ export async function signOutSupabase() {
     saveSession(null);
   }
 }
+

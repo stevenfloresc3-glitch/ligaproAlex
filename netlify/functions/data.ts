@@ -92,10 +92,14 @@ export default async function handler() {
     });
   } catch (cause) {
     const error = cause instanceof SupabaseRequestError ? cause : null;
-    console.error(`LigaPro Supabase data query failed: ${error?.code ?? error?.status ?? 'UNKNOWN'}`);
+    const causeName = cause instanceof Error ? cause.name : 'UnknownError';
+    const causeMessage = cause instanceof Error ? cause.message : String(cause);
+    const errorCode = error?.code ?? (error ? `HTTP_${error.status}` : cause instanceof TypeError ? 'NETWORK_ERROR' : 'INTERNAL_ERROR');
+    console.error(`LigaPro Supabase data query failed: ${errorCode}; ${causeName}: ${causeMessage}`);
     return Response.json(
-      { error: 'No se pudieron cargar los datos de LigaPro desde Supabase.', errorCode: error?.code ?? 'UNKNOWN' },
+      { error: 'No se pudieron cargar los datos de LigaPro desde Supabase.', errorCode },
       { status: 503, headers: { 'Cache-Control': 'no-store' } },
     );
   }
 }
+

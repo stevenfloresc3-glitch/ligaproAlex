@@ -42,6 +42,7 @@ export const AuthDialog: React.FC<AuthDialogProps> = ({ required = false, onClos
   const [showPassword, setShowPassword] = useState(false);
   const [favoriteClubId, setFavoriteClubId] = useState('');
   const [clubs, setClubs] = useState<Array<{ id: string; name: string }>>([]);
+  const [clubsError, setClubsError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -50,8 +51,9 @@ export const AuthDialog: React.FC<AuthDialogProps> = ({ required = false, onClos
     let active = true;
     fetch('/api/data')
       .then(async (response) => {
-        if (!response.ok) throw new Error('No se pudieron cargar los clubes');
-        return response.json() as Promise<{ clubs?: Array<{ id?: unknown; name?: unknown }> }>;
+        const payload = await response.json().catch(() => ({})) as { clubs?: Array<{ id?: unknown; name?: unknown }>; errorCode?: string };
+        if (!response.ok) throw new Error(payload.errorCode || `HTTP_${response.status}`);
+        return payload;
       })
       .then((payload) => {
         if (!active || !Array.isArray(payload.clubs)) return;
@@ -59,7 +61,9 @@ export const AuthDialog: React.FC<AuthDialogProps> = ({ required = false, onClos
           .filter((club) => typeof club.id === 'string' && typeof club.name === 'string')
           .map((club) => ({ id: club.id as string, name: club.name as string })));
       })
-      .catch(() => undefined);
+      .catch((cause) => {
+        if (active) setClubsError(cause instanceof Error ? cause.message : 'Error de conexión');
+      });
     return () => { active = false; };
   }, []);
 
@@ -203,7 +207,7 @@ export const AuthDialog: React.FC<AuthDialogProps> = ({ required = false, onClos
                 <option value="">Elige tu equipo favorito</option>
                 {clubs.map((club) => <option key={club.id} value={club.id}>{club.name}</option>)}
               </select>
-              {clubs.length === 0 && <span className="mt-1 block text-xs font-normal text-slate-500">Los equipos aparecerán cuando Supabase esté conectado.</span>}
+              {clubs.length === 0 && <span className="mt-1 block text-xs font-normal text-slate-500">{clubsError ? `No se pudieron cargar los equipos (${clubsError}).` : 'Cargando equipos desde Supabase…'}</span>}
             </label>
           )}
 
@@ -225,3 +229,4 @@ export const AuthDialog: React.FC<AuthDialogProps> = ({ required = false, onClos
     </main>
   );
 };
+
